@@ -96,10 +96,15 @@ fn main() {
         }
     }
 
+    // `no_thp` is mimalloc's own `MI_NO_THP` build option (its CMakeLists.txt):
+    // `allow_thp` defaults to 0, so mimalloc disables transparent huge pages
+    // for the process as it initializes (`PR_SET_THP_DISABLE`), before it maps
+    // its first arena, and advises no region `MADV_HUGEPAGE`.
     if (target_os == "linux" || target_os == "android")
         && env::var_os("CARGO_FEATURE_NO_THP").is_some()
     {
         build.define("MI_NO_THP", "1");
+        build.define("MI_DEFAULT_ALLOW_THP", "0");
     }
 
     if debug_enabled {
