@@ -43,6 +43,7 @@ arena = []
 local_dynamic_tls = []
 win_direct_tls = []
 no_thp = []
+no_large_pages = []
 v2 = []
 
 # Show `extended` on docs.rs since it's the full API surface.

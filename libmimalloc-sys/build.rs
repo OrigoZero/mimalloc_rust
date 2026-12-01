@@ -107,6 +107,15 @@ fn main() {
         build.define("MI_DEFAULT_ALLOW_THP", "0");
     }
 
+    // `no_large_pages`: mimalloc v3's `MI_ENABLE_LARGE_PAGES=0`. A block above
+    // 64 KiB takes a page of its own, which goes back to the arena (and is
+    // purged after the purge delay) as the block is freed, in place of sharing
+    // a 4 MiB page with other blocks of its size class, where a block left
+    // live holds the page and the freed room beside it committed.
+    if version == "v3" && env::var_os("CARGO_FEATURE_NO_LARGE_PAGES").is_some() {
+        build.define("MI_ENABLE_LARGE_PAGES", "0");
+    }
+
     if debug_enabled {
         build.define("MI_DEBUG", "3");
         build.define("MI_SHOW_ERRORS", "1");
