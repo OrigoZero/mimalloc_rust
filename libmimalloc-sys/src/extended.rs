@@ -233,6 +233,16 @@ extern "C" {
     /// resource usage by calling this every once in a while.
     pub fn mi_collect(force: bool);
 
+    /// Give back the pages the calling thread holds, when it holds at least
+    /// `min_pages`: collect the blocks other threads freed into them, free the
+    /// pages left empty, and abandon every page that still holds a block, so
+    /// any thread that needs a page of its size class reuses its free room
+    /// and the free of its last block frees it. The thread keeps allocating as
+    /// before. A thread calls it as it goes idle. Returns whether it gave the
+    /// pages back. (v3 only.)
+    #[cfg(not(feature = "v2"))]
+    pub fn mi_thread_release_pages(min_pages: usize) -> bool;
+
     /// Checked free: If `p` came from mimalloc's heap (as decided by
     /// [`mi_is_in_heap_region`]), this is [`mi_free(p)`](crate::mi_free), but
     /// otherwise it is a no-op.
