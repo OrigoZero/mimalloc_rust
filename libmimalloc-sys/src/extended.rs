@@ -243,6 +243,26 @@ extern "C" {
     #[cfg(not(feature = "v2"))]
     pub fn mi_thread_release_pages(min_pages: usize) -> bool;
 
+    /// Whether `p` lies in any arena of the calling thread's sub-process,
+    /// whether or not a page holds it ([`mi_is_in_heap_region`] answers only
+    /// for the slices a page holds). (v3 only.)
+    #[cfg(not(feature = "v2"))]
+    pub fn mi_arenas_contain(p: *const c_void) -> bool;
+
+    /// The arena at `index` of the calling thread's sub-process: where it
+    /// starts, its size, and in bytes its committed slices, its free slices
+    /// kept committed for reuse, and its free slices waiting for their purge.
+    /// Each pointer may be null. Returns false past the last arena. (v3 only.)
+    #[cfg(not(feature = "v2"))]
+    pub fn mi_arena_slices(
+        index: usize,
+        start: *mut *mut c_void,
+        size: *mut usize,
+        committed: *mut usize,
+        free_kept: *mut usize,
+        purge_pending: *mut usize,
+    ) -> bool;
+
     /// Checked free: If `p` came from mimalloc's heap (as decided by
     /// [`mi_is_in_heap_region`]), this is [`mi_free(p)`](crate::mi_free), but
     /// otherwise it is a no-op.
@@ -1115,6 +1135,40 @@ mod tests {
             usable_size >= 32,
             "usable_size should at least equal to the allocated size"
         );
+    }
+
+    /// An arena holds a freed block's slices after the page that held them
+    /// is gone, and its reading counts them: the arena still contains the
+    /// block's address once no page does, and its slices add up.
+    #[test]
+    #[cfg(not(feature = "v2"))]
+    fn an_arena_holds_its_slices_after_their_page_is_gone() {
+        let size = 8 << 20;
+        let ptr = unsafe { mi_malloc(size) } as *mut u8;
+        unsafe { core::ptr::write_bytes(ptr, 1, size) };
+        assert!(unsafe { mi_arenas_contain(ptr as *const c_void) }, "a live block lies in an arena");
+        assert!(unsafe { mi_is_in_heap_region(ptr as *const c_void) }, "a page holds a live block");
+        unsafe { super::super::mi_free(ptr as *mut c_void) };
+        unsafe { mi_collect(true) };
+        assert!(unsafe { mi_arenas_contain(ptr as *const c_void) }, "the arena still contains the freed block's slices");
+        let stack = 0u8;
+        assert!(!unsafe { mi_arenas_contain(&stack as *const u8 as *const c_void) }, "a stack is in no arena");
+        let mut index = 0;
+        let mut found = false;
+        loop {
+            let (mut start, mut arena_size, mut committed, mut kept, mut purge) =
+                (core::ptr::null_mut(), 0usize, 0usize, 0usize, 0usize);
+            if !unsafe { mi_arena_slices(index, &mut start, &mut arena_size, &mut committed, &mut kept, &mut purge) } {
+                break;
+            }
+            assert!(committed <= arena_size, "arena {index}: {committed} committed of {arena_size}");
+            assert!(kept + purge <= committed, "arena {index}: {kept} kept and {purge} purging of {committed} committed");
+            let start = start as usize;
+            found |= (start..start + arena_size).contains(&(ptr as usize));
+            index += 1;
+        }
+        assert!(index > 0, "the process has an arena");
+        assert!(found, "an arena's reading reaches the block's address");
     }
 
     #[test]
